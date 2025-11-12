@@ -2,60 +2,67 @@ package com.example.app_gestor_tareas.ui.view
 
 import androidx.compose.runtime.Composable
 import androidx.lifecycle.viewmodel.compose.viewModel
-import androidx.navigation.NavType
+import androidx.navigation.NavType // Add this import
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
-import androidx.navigation.navArgument
+import androidx.navigation.navArgument // Add this import
 import com.example.app_gestor_tareas.ui.viewmodel.SettingsViewModel
-
-// Definimos todas las rutas de la app
-object Routes {
-    const val TASK_SCREEN = "taskScreen"
-    const val ADD_TASK_SCREEN = "addTask"
-    const val TASK_DETAIL_SCREEN = "taskDetail/{taskId}"
-    const val FILTER_TASK_SCREEN = "filterTask"
-    const val SETTINGS_SCREEN = "settings"
-
-    fun taskDetailRoute(taskId: String?) = "taskDetail/$taskId"
-}
+import com.example.app_gestor_tareas.ui.viewmodel.TaskScreenViewModel
 
 @Composable
-fun AppNavigation() {
+fun AppNavigation(settingsViewModel: SettingsViewModel = viewModel()) {
     val navController = rememberNavController()
+    val taskScreenViewModel: TaskScreenViewModel = viewModel() // Instantiate TaskScreenViewModel here
 
-    NavHost(navController = navController, startDestination = Routes.TASK_SCREEN) {
-        composable(Routes.ADD_TASK_SCREEN) {
-            AddTaskScreen(onBack = { navController.popBackStack() })
-        }
-
-
-        composable(Routes.TASK_SCREEN) {
+    NavHost(navController = navController, startDestination = "home") {
+        // Tus otras rutas aquí...
+        composable("home") {
             TaskScreen(
-                onAddTask = { navController.navigate(Routes.ADD_TASK_SCREEN) },
-                onTaskClick = { taskId -> navController.navigate(Routes.taskDetailRoute(taskId)) },
-                onFilterClick = { navController.navigate(Routes.FILTER_TASK_SCREEN) },
-                onSettingsClick = { navController.navigate(Routes.SETTINGS_SCREEN) }
+                taskViewModel = taskScreenViewModel, // Pass the shared ViewModel
+                onAddTask = { navController.navigate("addTask") },
+                onTaskClick = { taskId -> navController.navigate("taskDetail/$taskId") },
+                onFilterClick = { navController.navigate("filterTask") },
+                onSettingsClick = { navController.navigate("settings") }
             )
         }
 
         composable(
-            route = Routes.TASK_DETAIL_SCREEN,
-            arguments = listOf(navArgument("taskId") { type = NavType.StringType; nullable = true })
+            route = "addTask?taskId={taskId}",
+            arguments = listOf(navArgument("taskId") {
+                type = NavType.StringType
+                nullable = true
+                defaultValue = null
+            })
         ) { backStackEntry ->
             val taskId = backStackEntry.arguments?.getString("taskId")
-            TaskDetailScreen(taskId = taskId, onBack = { navController.popBackStack() })
+            AddTaskScreen(onBack = { navController.popBackStack() }, taskId = taskId)
         }
 
-        composable(Routes.FILTER_TASK_SCREEN) {
-            FilterTaskScreen(navController = navController)
+        composable("taskDetail/{taskId}") { backStackEntry ->
+            val taskId = backStackEntry.arguments?.getString("taskId")
+            TaskDetailScreen(
+                taskId = taskId,
+                onBack = { navController.popBackStack() },
+                navController = navController // Pass the navController here
+            )
         }
 
-        composable(Routes.SETTINGS_SCREEN) {
-            val settingsViewModel: SettingsViewModel = viewModel()
-            SettingsScreen(navController = navController, settingsViewModel = settingsViewModel)
+        composable("filterTask") {
+            FilterTaskScreen(
+                navController = navController,
+                onApplyFilters = { searchText, status, priority ->
+                    taskScreenViewModel.applyFilters(searchText, status, priority)
+                    navController.popBackStack()
+                }
+            )
         }
 
-
+        composable("settings") {
+            SettingsScreen(
+                navController = navController,
+                settingsViewModel = settingsViewModel
+            )
+        }
     }
 }

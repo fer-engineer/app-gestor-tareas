@@ -27,12 +27,12 @@ import androidx.compose.ui.unit.sp
 import com.example.app_gestor_tareas.data.model.Task
 import com.example.app_gestor_tareas.ui.theme.*
 import com.example.app_gestor_tareas.ui.viewmodel.FilterType
-import com.example.app_gestor_tareas.ui.viewmodel.TaskViewModel
+import com.example.app_gestor_tareas.ui.viewmodel.TaskScreenViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TaskScreen(
-    taskViewModel: TaskViewModel = viewModel(),
+    taskViewModel: TaskScreenViewModel = viewModel(),
     onAddTask: () -> Unit,
     onTaskClick: (taskId: String?) -> Unit,
     onFilterClick: () -> Unit,
@@ -44,13 +44,9 @@ fun TaskScreen(
     val errorMessage by taskViewModel.errorMessage.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
 
-    // Mostrar mensajes de error
     LaunchedEffect(errorMessage) {
         errorMessage?.let { message ->
-            snackbarHostState.showSnackbar(
-                message = message,
-                duration = SnackbarDuration.Short
-            )
+            snackbarHostState.showSnackbar(message, duration = SnackbarDuration.Short)
             taskViewModel.clearError()
         }
     }
@@ -58,7 +54,8 @@ fun TaskScreen(
     Scaffold(
         topBar = { TaskAppBar(onFilterClick, onSettingsClick) },
         floatingActionButton = { TaskFab(onAddTask) },
-        snackbarHost = { SnackbarHost(snackbarHostState) }
+        snackbarHost = { SnackbarHost(snackbarHostState) },
+        containerColor = MaterialTheme.colorScheme.background
     ) { padding ->
         Column(
             modifier = Modifier
@@ -66,18 +63,14 @@ fun TaskScreen(
                 .padding(padding)
                 .padding(horizontal = 16.dp)
         ) {
-            // Tabs de filtro
             TaskTabs(
                 selectedFilterType = selectedFilterType,
-                onTabSelected = { filterType ->
-                    taskViewModel.setFilterType(filterType)
-                },
+                onTabSelected = { filterType -> taskViewModel.setFilterType(filterType) },
                 taskViewModel = taskViewModel
             )
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            // Contenido principal
             Box(modifier = Modifier.fillMaxSize()) {
                 when {
                     isLoading && tasks.isEmpty() -> {
@@ -87,19 +80,11 @@ fun TaskScreen(
                         ) {
                             CircularProgressIndicator(color = Primary)
                             Spacer(modifier = Modifier.height(8.dp))
-                            Text("Cargando tareas...", color = Color.Gray)
+                            Text("Cargando tareas...", color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f))
                         }
                     }
-                    tasks.isEmpty() -> {
-                        EmptyTasksMessage(selectedFilterType)
-                    }
-                    else -> {
-                        TaskList(
-                            tasks = tasks,
-                            onTaskClick = onTaskClick,
-                            onToggleCompletion = taskViewModel::toggleTaskCompletion
-                        )
-                    }
+                    tasks.isEmpty() -> EmptyTasksMessage(selectedFilterType)
+                    else -> TaskList(tasks, onTaskClick, taskViewModel::toggleTaskCompletion)
                 }
             }
         }
@@ -108,39 +93,22 @@ fun TaskScreen(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun TaskAppBar(
-    onFilterClick: () -> Unit,
-    onSettingsClick: () -> Unit
-) {
+fun TaskAppBar(onFilterClick: () -> Unit, onSettingsClick: () -> Unit) {
     CenterAlignedTopAppBar(
-        title = {
-            Text(
-                "Mis Tareas",
-                fontWeight = FontWeight.Bold,
-                fontSize = 20.sp
-            )
-        },
+        title = { Text("Mis Tareas", fontWeight = FontWeight.Bold, fontSize = 20.sp) },
         navigationIcon = {
             IconButton(onClick = onSettingsClick) {
-                Icon(
-                    Icons.Default.Settings,
-                    contentDescription = "Ajustes",
-                    tint = Color(0xFF111418)
-                )
+                Icon(Icons.Default.Settings, contentDescription = "Ajustes", tint = MaterialTheme.colorScheme.onSurface)
             }
         },
         actions = {
             IconButton(onClick = onFilterClick) {
-                Icon(
-                    Icons.Default.Search,
-                    contentDescription = "Buscar",
-                    tint = Color(0xFF111418)
-                )
+                Icon(Icons.Default.Search, contentDescription = "Buscar", tint = MaterialTheme.colorScheme.onSurface)
             }
         },
-        colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
-            containerColor = Color(0xFFF6F7F8),
-            titleContentColor = Color(0xFF111418)
+        colors = TopAppBarDefaults.topAppBarColors(
+            containerColor = MaterialTheme.colorScheme.surface,
+            titleContentColor = MaterialTheme.colorScheme.onSurface
         )
     )
 }
@@ -149,7 +117,7 @@ fun TaskAppBar(
 fun TaskTabs(
     selectedFilterType: FilterType,
     onTabSelected: (FilterType) -> Unit,
-    taskViewModel: TaskViewModel
+    taskViewModel: TaskScreenViewModel
 ) {
     val tabs = listOf(
         Triple("Todos", FilterType.ALL, taskViewModel.getTaskCount(FilterType.ALL)),
@@ -158,9 +126,7 @@ fun TaskTabs(
     )
 
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 8.dp),
+        modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         tabs.forEach { (tabName, filterType, count) ->
@@ -170,23 +136,21 @@ fun TaskTabs(
                     .weight(1f)
                     .height(44.dp)
                     .clip(RoundedCornerShape(12.dp))
-                    .background(if (isSelected) Color.White else Color(0xFFE8E9EB))
+                    .background(if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant)
                     .clickable { onTabSelected(filterType) },
                 contentAlignment = Alignment.Center
             ) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
                         text = tabName,
-                        color = if (isSelected) Color(0xFF111418) else Color(0xFF637588),
+                        color = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
                         fontSize = 14.sp,
                         fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium
                     )
                     if (count > 0) {
                         Text(
                             text = count.toString(),
-                            color = if (isSelected) Primary else Color(0xFF637588),
+                            color = if (isSelected) Primary else MaterialTheme.colorScheme.onSurfaceVariant,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold
                         )
@@ -208,7 +172,7 @@ fun EmptyTasksMessage(filterType: FilterType) {
             imageVector = Icons.Default.CheckCircle,
             contentDescription = null,
             modifier = Modifier.size(64.dp),
-            tint = Color.Gray.copy(alpha = 0.3f)
+            tint = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.3f)
         )
         Spacer(modifier = Modifier.height(16.dp))
         Text(
@@ -219,7 +183,7 @@ fun EmptyTasksMessage(filterType: FilterType) {
             },
             fontSize = 18.sp,
             fontWeight = FontWeight.Medium,
-            color = Color.Gray
+            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f)
         )
         Spacer(modifier = Modifier.height(8.dp))
         Text(
@@ -229,7 +193,7 @@ fun EmptyTasksMessage(filterType: FilterType) {
                 FilterType.COMPLETED -> "Completa algunas tareas para verlas aquí"
             },
             fontSize = 14.sp,
-            color = Color.Gray,
+            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f),
             modifier = Modifier.padding(horizontal = 32.dp),
             textAlign = androidx.compose.ui.text.style.TextAlign.Center
         )
@@ -244,14 +208,10 @@ fun TaskList(
 ) {
     LazyColumn(
         verticalArrangement = Arrangement.spacedBy(8.dp),
-        contentPadding = PaddingValues(bottom = 80.dp) // Espacio para el FAB
+        contentPadding = PaddingValues(bottom = 80.dp)
     ) {
         items(tasks, key = { it.id ?: "" }) { task ->
-            TaskItem(
-                task = task,
-                onTaskClick = onTaskClick,
-                onToggleCompletion = onToggleCompletion
-            )
+            TaskItem(task, onTaskClick, onToggleCompletion)
         }
     }
 }
@@ -269,20 +229,15 @@ fun TaskItem(
         else -> Color.Gray
     }
 
-    val textColor = if (task.isDone) Color(0xFF111418).copy(alpha = 0.6f) else Color(0xFF111418)
-    val secondaryTextColor = if (task.isDone) Color(0xFF637588).copy(alpha = 0.6f) else Color(0xFF637588)
+    val textColor = if (task.isDone) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f) else MaterialTheme.colorScheme.onSurface
+    val secondaryTextColor = if (task.isDone) MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f) else MaterialTheme.colorScheme.onSurfaceVariant
     val decoration = if (task.isDone) TextDecoration.LineThrough else null
 
     Card(
         shape = RoundedCornerShape(16.dp),
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable { onTaskClick(task.id) },
-        elevation = CardDefaults.cardElevation(
-            defaultElevation = 2.dp,
-            pressedElevation = 4.dp
-        ),
-        colors = CardDefaults.cardColors(containerColor = Color.White)
+        modifier = Modifier.fillMaxWidth().clickable { onTaskClick(task.id) },
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp, pressedElevation = 4.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -290,12 +245,10 @@ fun TaskItem(
         ) {
             Checkbox(
                 checked = task.isDone,
-                onCheckedChange = { isChecked ->
-                    onToggleCompletion(task.id, isChecked)
-                },
+                onCheckedChange = { isChecked -> onToggleCompletion(task.id, isChecked) },
                 colors = CheckboxDefaults.colors(
                     checkedColor = Primary,
-                    uncheckedColor = Color.Gray
+                    uncheckedColor = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             )
 
@@ -324,7 +277,6 @@ fun TaskItem(
                         textDecoration = decoration
                     )
 
-                    // Separador
                     Box(
                         modifier = Modifier
                             .size(4.dp)
@@ -343,7 +295,6 @@ fun TaskItem(
 
             Spacer(modifier = Modifier.width(12.dp))
 
-            // Indicador de prioridad
             Box(
                 modifier = Modifier
                     .size(12.dp)
@@ -364,11 +315,7 @@ fun TaskFab(onAddTask: () -> Unit) {
         contentColor = text_button,
         shape = CircleShape
     ) {
-        Icon(
-            Icons.Default.Add,
-            contentDescription = "Añadir tarea",
-            modifier = Modifier.size(28.dp)
-        )
+        Icon(Icons.Default.Add, contentDescription = "Añadir tarea", modifier = Modifier.size(28.dp))
     }
 }
 

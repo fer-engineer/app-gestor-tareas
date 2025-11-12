@@ -8,6 +8,7 @@ import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
@@ -15,30 +16,62 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.app_gestor_tareas.ui.theme.*
 import com.example.app_gestor_tareas.ui.viewmodel.AddTaskViewModel
+import com.example.app_gestor_tareas.ui.components.PrioritySelector // Import shared PrioritySelector
 import java.text.SimpleDateFormat
 import java.util.*
 
-// ===== Pantalla principal para agregar tareas =====
+// ===== Pantalla principal para agregar/editar tareas =====
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AddTaskScreen(onBack: () -> Unit) {
-
+fun AddTaskScreen(
+    onBack: () -> Unit,
+    taskId: String? = null // Si viene un taskId, estamos en modo edición
+) {
     // Obtener instancia del ViewModel
     val viewModel: AddTaskViewModel = viewModel()
     val snackbarHostState = remember { SnackbarHostState() }
+
+    // Cargar tarea si estamos en modo edición
+    LaunchedEffect(taskId) {
+        if (taskId != null) {
+            viewModel.loadTask(taskId)
+        }
+    }
 
     // Observar cambios en errorMessage y mostrar Snackbar
     LaunchedEffect(viewModel.errorMessage) {
         viewModel.errorMessage?.let { error ->
             snackbarHostState.showSnackbar(error, duration = SnackbarDuration.Short)
-            viewModel.clearError() // Limpiar error después de mostrarlo
+            viewModel.clearError()
         }
     }
 
     Scaffold(
-        topBar = { AddTaskAppBar(onBack) }, // Barra superior con botón cerrar
-        snackbarHost = { SnackbarHost(snackbarHostState) } // Host para mensajes
+        topBar = {
+            AddTaskAppBar(
+                onBack = onBack,
+                isEditMode = viewModel.isEditMode
+            )
+        },
+        snackbarHost = { SnackbarHost(snackbarHostState) }
     ) { paddingValues ->
+
+        // Mostrar loading mientras carga la tarea para editar
+        if (viewModel.isLoading) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(paddingValues),
+                contentAlignment = Alignment.Center
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    CircularProgressIndicator(color = Primary)
+                    Spacer(Modifier.height(16.dp))
+                    Text("Cargando tarea...", color = androidx.compose.ui.graphics.Color.Gray)
+                }
+            }
+            return@Scaffold
+        }
 
         Column(
             modifier = Modifier
@@ -51,10 +84,10 @@ fun AddTaskScreen(onBack: () -> Unit) {
             Spacer(Modifier.height(8.dp))
             OutlinedTextField(
                 value = viewModel.title,
-                onValueChange = { viewModel.title = it }, // Actualizar estado en ViewModel
+                onValueChange = { viewModel.title = it },
                 placeholder = { Text("Ej: Comprar leche") },
                 modifier = Modifier.fillMaxWidth(),
-                enabled = !viewModel.isSaving // Deshabilitar si está guardando
+                enabled = !viewModel.isSaving
             )
 
             Spacer(Modifier.height(16.dp))
@@ -68,14 +101,13 @@ fun AddTaskScreen(onBack: () -> Unit) {
                 placeholder = { Text("Ej: Ir al supermercado antes de las 6 p.m.") },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(120.dp), // Campo más alto para descripción
+                    .height(120.dp),
                 enabled = !viewModel.isSaving
             )
 
             Spacer(Modifier.height(16.dp))
 
             // ===== Campo: Fecha Límite =====
-            // Formatear la fecha del ViewModel para mostrarla
             val formattedDate = remember(viewModel.selectedDate) {
                 SimpleDateFormat("dd/MM/yyyy", Locale.getDefault())
                     .format(viewModel.selectedDate.toDate())
@@ -85,13 +117,13 @@ fun AddTaskScreen(onBack: () -> Unit) {
             Spacer(Modifier.height(8.dp))
             OutlinedTextField(
                 value = formattedDate,
-                onValueChange = {}, // No permite escritura manual
+                onValueChange = {},
                 placeholder = { Text("Seleccionar fecha") },
                 trailingIcon = {
                     Icon(Icons.Filled.CalendarToday, contentDescription = "Calendario")
                 },
                 modifier = Modifier.fillMaxWidth(),
-                readOnly = true, // Solo lectura (se abrirá DatePicker al tocar)
+                readOnly = true,
                 enabled = !viewModel.isSaving
             )
 
@@ -102,24 +134,23 @@ fun AddTaskScreen(onBack: () -> Unit) {
             Spacer(Modifier.height(8.dp))
             PrioritySelector(
                 selectedPriority = viewModel.priority,
-                onPrioritySelected = { viewModel.priority = it }, // Actualizar prioridad
+                onPrioritySelected = { viewModel.priority = it },
                 enabled = !viewModel.isSaving
             )
 
-            Spacer(Modifier.weight(1f)) // Empuja los botones al fondo
+            Spacer(Modifier.weight(1f))
 
-            // ===== Botón Guardar Tarea =====
+            // ===== Botón Guardar/Actualizar Tarea =====
             Button(
-                onClick = { viewModel.addTask(onSuccess = onBack) }, // Guardar y volver
+                onClick = { viewModel.saveTask(onSuccess = onBack) },
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(8.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = Primary,
                     contentColor = fondo_tertiary
                 ),
-                enabled = !viewModel.isSaving // Deshabilitar mientras guarda
+                enabled = !viewModel.isSaving
             ) {
-                // Mostrar loading mientras guarda
                 if (viewModel.isSaving) {
                     CircularProgressIndicator(
                         modifier = Modifier.size(24.dp),
@@ -127,14 +158,20 @@ fun AddTaskScreen(onBack: () -> Unit) {
                     )
                     Spacer(Modifier.width(8.dp))
                 }
-                Text(if (viewModel.isSaving) "Guardando..." else "Guardar Tarea")
+                Text(
+                    if (viewModel.isSaving) {
+                        if (viewModel.isEditMode) "Actualizando..." else "Guardando..."
+                    } else {
+                        if (viewModel.isEditMode) "Actualizar Tarea" else "Guardar Tarea"
+                    }
+                )
             }
 
             Spacer(Modifier.height(8.dp))
 
             // ===== Botón Cancelar =====
             TextButton(
-                onClick = onBack, // Volver sin guardar
+                onClick = onBack,
                 modifier = Modifier.fillMaxWidth(),
                 colors = ButtonDefaults.textButtonColors(contentColor = Primary),
                 enabled = !viewModel.isSaving
@@ -148,55 +185,20 @@ fun AddTaskScreen(onBack: () -> Unit) {
 // ===== Barra superior con título y botón cerrar =====
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AddTaskAppBar(onBack: () -> Unit) {
+fun AddTaskAppBar(onBack: () -> Unit, isEditMode: Boolean = false) {
     CenterAlignedTopAppBar(
-        title = { Text("Nueva Tarea", fontWeight = FontWeight.Bold) },
+        title = {
+            Text(
+                if (isEditMode) "Editar Tarea" else "Nueva Tarea",
+                fontWeight = FontWeight.Bold
+            )
+        },
         navigationIcon = {
             IconButton(onClick = onBack) {
                 Icon(Icons.Default.Close, contentDescription = "Cerrar")
             }
         }
     )
-}
-
-// ===== Componente selector de prioridad =====
-@Composable
-fun PrioritySelector(
-    selectedPriority: String,
-    onPrioritySelected: (String) -> Unit,
-    enabled: Boolean = true
-) {
-    val priorities = listOf("Alta", "Media", "Baja")
-
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp) // Espacio entre botones
-    ) {
-        priorities.forEach { priority ->
-            val isSelected = selectedPriority == priority
-
-            // Definir colores según la prioridad
-            val (bgColor, textColor, borderColor) = when (priority) {
-                "Alta" -> Triple(fondo_priority_alta, texto_priority_alta, borde_priority_alta)
-                "Media" -> Triple(fondo_priority_media, texto_priority_media, borde_priority_media)
-                else -> Triple(fondo_priority_baja, texto_priority_baja, borde_priority_baja)
-            }
-
-            OutlinedButton(
-                onClick = { onPrioritySelected(priority) }, // Actualizar prioridad
-                shape = RoundedCornerShape(8.dp),
-                border = BorderStroke(
-                    width = if (isSelected) 2.dp else 1.dp, // Borde más grueso si seleccionado
-                    color = borderColor
-                ),
-                colors = ButtonDefaults.outlinedButtonColors(containerColor = bgColor),
-                modifier = Modifier.weight(1f), // Distribuir espacio uniformemente
-                enabled = enabled
-            ) {
-                Text(priority, color = textColor)
-            }
-        }
-    }
 }
 
 // ===== Preview para visualizar en Android Studio =====

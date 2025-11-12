@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
 import androidx.navigation.compose.rememberNavController
+import com.example.app_gestor_tareas.ui.theme.AppgestortareasTheme
 import com.example.app_gestor_tareas.ui.theme.Primary
 import com.example.app_gestor_tareas.ui.viewmodel.SettingsViewModel
 
@@ -30,21 +31,18 @@ import com.example.app_gestor_tareas.ui.viewmodel.SettingsViewModel
 @Composable
 fun SettingsScreen(
     navController: NavController,
-    settingsViewModel: SettingsViewModel = viewModel() // Mantener la instancia pasada o crear una por defecto
+    settingsViewModel: SettingsViewModel
 ) {
     val context = LocalContext.current
-    // Observar los StateFlows usando collectAsState y accediendo a .value
+
+    // Observar los StateFlows
     val isDarkTheme by settingsViewModel.darkModeEnabled.collectAsState()
     val isSyncing by settingsViewModel.isSyncing.collectAsState()
     val lastSyncDate by settingsViewModel.lastSyncDate.collectAsState()
     val syncMessage by settingsViewModel.syncMessage.collectAsState()
+    val errorMessage by settingsViewModel.errorMessage.collectAsState() // Observe error messages
 
     val snackbarHostState = remember { SnackbarHostState() }
-
-    // Cargar preferencias al iniciar
-    LaunchedEffect(Unit) {
-        settingsViewModel.loadPreferences(context)
-    }
 
     // Mostrar mensaje de sincronización
     LaunchedEffect(syncMessage) {
@@ -57,6 +55,18 @@ fun SettingsScreen(
         }
     }
 
+    // Mostrar mensaje de error
+    LaunchedEffect(errorMessage) {
+        errorMessage?.let { message ->
+            snackbarHostState.showSnackbar(
+                message = message,
+                duration = SnackbarDuration.Long, // Use a longer duration for errors
+                actionLabel = "Cerrar"
+            )
+            settingsViewModel.clearErrorMessage() // Clear the error after showing
+        }
+    }
+
     Scaffold(
         topBar = {
             TopAppBar(
@@ -66,16 +76,19 @@ fun SettingsScreen(
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Volver")
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color(0xFFF7F7F7))
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.surface
+                )
             )
         },
         snackbarHost = { SnackbarHost(snackbarHostState) },
-        containerColor = Color(0xFFF7F7F7)
+        containerColor = MaterialTheme.colorScheme.background
     ) { padding ->
         Column(
             modifier = Modifier
                 .padding(padding)
                 .padding(16.dp)
+                .fillMaxSize()
         ) {
             // Sección: Apariencia
             SectionHeader("Apariencia")
@@ -88,7 +101,6 @@ fun SettingsScreen(
                 iconColor = Color(0xFFF57F17),
                 text = "Tema",
                 selectedTheme = if (isDarkTheme) "Oscuro" else "Claro",
-                // La función toggleDarkMode no necesita un String, solo invoca el cambio.
                 onThemeChange = { settingsViewModel.toggleDarkMode(context) }
             )
 
@@ -103,7 +115,7 @@ fun SettingsScreen(
                 iconBackgroundColor = Color(0xFFE0F7FA),
                 iconColor = Primary,
                 text = "Sincronizar con la nube",
-                subtitle = lastSyncDate?.let { "Última sincronización: $it" },
+                subtitle = lastSyncDate?.let { "Última sincronización: $it" } ?: "Nunca sincronizado",
                 buttonText = if (isSyncing) "Sincronizando..." else "Sincronizar",
                 isLoading = isSyncing,
                 onButtonClick = { settingsViewModel.syncWithCloud(context) }
@@ -132,7 +144,7 @@ fun SectionHeader(text: String) {
         text = text,
         fontSize = 14.sp,
         fontWeight = FontWeight.Bold,
-        color = Color.Gray,
+        color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f),
         modifier = Modifier.padding(start = 4.dp)
     )
 }
@@ -150,8 +162,9 @@ fun SettingsRowButton(
 ) {
     Card(
         shape = RoundedCornerShape(12.dp),
-        colors = CardDefaults.cardColors(containerColor = Color.White),
-        elevation = CardDefaults.cardElevation(0.dp)
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        elevation = CardDefaults.cardElevation(0.dp),
+        modifier = Modifier.fillMaxWidth()
     ) {
         Row(
             modifier = Modifier
@@ -166,7 +179,12 @@ fun SettingsRowButton(
                     .background(iconBackgroundColor),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(icon, contentDescription = null, tint = iconColor)
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = iconColor,
+                    modifier = Modifier.size(24.dp)
+                )
             }
 
             Column(
@@ -174,12 +192,12 @@ fun SettingsRowButton(
                     .weight(1f)
                     .padding(start = 16.dp)
             ) {
-                Text(text, fontSize = 16.sp, fontWeight = FontWeight.Medium)
+                Text(text, fontSize = 16.sp, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurface)
                 subtitle?.let {
                     Text(
                         it,
                         fontSize = 12.sp,
-                        color = Color.Gray,
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
                         modifier = Modifier.padding(top = 2.dp)
                     )
                 }
@@ -190,7 +208,9 @@ fun SettingsRowButton(
                 enabled = !isLoading,
                 colors = ButtonDefaults.buttonColors(
                     containerColor = Primary,
-                    contentColor = Color.White
+                    contentColor = Color.White,
+                    disabledContainerColor = Primary.copy(alpha = 0.6f),
+                    disabledContentColor = Color.White
                 ),
                 shape = RoundedCornerShape(8.dp),
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
@@ -216,12 +236,13 @@ fun SettingsRowTheme(
     iconColor: Color,
     text: String,
     selectedTheme: String,
-    onThemeChange: () -> Unit // Cambiado para que no reciba String, ya que toggleDarkMode no lo necesita
+    onThemeChange: () -> Unit
 ) {
     Card(
         shape = RoundedCornerShape(12.dp),
-        colors = CardDefaults.cardColors(containerColor = Color.White),
-        elevation = CardDefaults.cardElevation(0.dp)
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        elevation = CardDefaults.cardElevation(0.dp),
+        modifier = Modifier.fillMaxWidth()
     ) {
         Row(
             modifier = Modifier
@@ -236,19 +257,25 @@ fun SettingsRowTheme(
                     .background(iconBackgroundColor),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(icon, contentDescription = null, tint = iconColor)
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = iconColor,
+                    modifier = Modifier.size(24.dp)
+                )
             }
 
             Text(
                 text,
                 fontSize = 16.sp,
                 fontWeight = FontWeight.Medium,
+                color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier
                     .weight(1f)
                     .padding(start = 16.dp)
             )
 
-            ThemeToggleButton(selectedTheme) { onThemeChange() } // Modificado para llamar a onThemeChange sin String
+            ThemeToggleButton(selectedTheme, onThemeChange)
         }
     }
 }
@@ -263,8 +290,9 @@ fun SettingsRowInfo(
 ) {
     Card(
         shape = RoundedCornerShape(12.dp),
-        colors = CardDefaults.cardColors(containerColor = Color.White),
-        elevation = CardDefaults.cardElevation(0.dp)
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        elevation = CardDefaults.cardElevation(0.dp),
+        modifier = Modifier.fillMaxWidth()
     ) {
         Row(
             modifier = Modifier
@@ -279,7 +307,12 @@ fun SettingsRowInfo(
                     .background(iconBackgroundColor),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(icon, contentDescription = null, tint = iconColor)
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = iconColor,
+                    modifier = Modifier.size(24.dp)
+                )
             }
 
             Column(
@@ -287,11 +320,11 @@ fun SettingsRowInfo(
                     .weight(1f)
                     .padding(start = 16.dp)
             ) {
-                Text(text, fontSize = 16.sp, fontWeight = FontWeight.Medium)
+                Text(text, fontSize = 16.sp, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurface)
                 Text(
                     subtitle,
                     fontSize = 12.sp,
-                    color = Color.Gray,
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
                     modifier = Modifier.padding(top = 2.dp)
                 )
             }
@@ -301,47 +334,69 @@ fun SettingsRowInfo(
 
 @Composable
 fun ThemeToggleButton(selectedTheme: String, onThemeChange: () -> Unit) {
+    val backgroundColor = MaterialTheme.colorScheme.surfaceVariant
+    val selectedColor = MaterialTheme.colorScheme.surface
+    val textColorSelected = MaterialTheme.colorScheme.onSurface
+    val textColorUnselected = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
+
     Row(
         modifier = Modifier
             .clip(RoundedCornerShape(8.dp))
-            .background(Color(0xFFF0F0F0))
-            .padding(2.dp)
+            .background(backgroundColor)
+            .padding(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp)
     ) {
+        // Botón "Claro"
         Button(
-            onClick = { onThemeChange() },
+            onClick = {
+                if (selectedTheme != "Claro") {
+                    onThemeChange()
+                }
+            },
             shape = RoundedCornerShape(6.dp),
             colors = ButtonDefaults.buttonColors(
-                containerColor = if (selectedTheme == "Claro") Color.White else Color.Transparent,
-                contentColor = if (selectedTheme == "Claro") Color.Black else Color.Gray
+                containerColor = if (selectedTheme == "Claro") selectedColor else Color.Transparent,
+                contentColor = if (selectedTheme == "Claro") textColorSelected else textColorUnselected
             ),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp),
             elevation = ButtonDefaults.buttonElevation(
-                defaultElevation = if (selectedTheme == "Claro") 2.dp else 0.dp
+                defaultElevation = if (selectedTheme == "Claro") 2.dp else 0.dp,
+                pressedElevation = 0.dp
             )
-        ) { Text("Claro", fontSize = 14.sp) }
+        ) {
+            Text("Claro", fontSize = 14.sp, fontWeight = FontWeight.Medium)
+        }
 
+        // Botón "Oscuro"
         Button(
-            onClick = { onThemeChange() },
+            onClick = {
+                if (selectedTheme != "Oscuro") {
+                    onThemeChange()
+                }
+            },
             shape = RoundedCornerShape(6.dp),
             colors = ButtonDefaults.buttonColors(
-                containerColor = if (selectedTheme == "Oscuro") Color.White else Color.Transparent,
-                contentColor = if (selectedTheme == "Oscuro") Color.Black else Color.Gray
+                containerColor = if (selectedTheme == "Oscuro") selectedColor else Color.Transparent,
+                contentColor = if (selectedTheme == "Oscuro") textColorSelected else textColorUnselected
             ),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp),
             elevation = ButtonDefaults.buttonElevation(
-                defaultElevation = if (selectedTheme == "Oscuro") 2.dp else 0.dp
+                defaultElevation = if (selectedTheme == "Oscuro") 2.dp else 0.dp,
+                pressedElevation = 0.dp
             )
-        ) { Text("Oscuro", fontSize = 14.sp) }
+        ) {
+            Text("Oscuro", fontSize = 14.sp, fontWeight = FontWeight.Medium)
+        }
     }
 }
 
 @Preview(showBackground = true, widthDp = 360)
 @Composable
-@Suppress("ViewModelConstructorInComposable")
 fun PreviewSettingsScreen() {
-    val dummyViewModel = SettingsViewModel()
-    SettingsScreen(
-        navController = rememberNavController(),
-        settingsViewModel = dummyViewModel
-    )
+    AppgestortareasTheme {
+        SettingsScreen(
+            navController = rememberNavController(),
+            settingsViewModel = viewModel()
+        )
+    }
 }

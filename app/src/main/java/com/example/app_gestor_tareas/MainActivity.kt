@@ -1,12 +1,12 @@
 package com.example.app_gestor_tareas
 
 import android.os.Bundle
-import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.app_gestor_tareas.ui.theme.AppgestortareasTheme
@@ -25,29 +25,23 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
 
         setContent {
-            // Obtener instancia del SettingsViewModel
             val settingsViewModel: SettingsViewModel = viewModel()
+            val darkTheme by settingsViewModel.darkModeEnabled.collectAsState()
 
-            // Observar el estado del modo oscuro desde el StateFlow
-            val darkTheme = settingsViewModel.darkModeEnabled.collectAsState().value
+            // Cargar preferencias al iniciar
+            settingsViewModel.loadPreferences(this@MainActivity)
 
-            // Aplicar tema con el estado del modo oscuro
-            AppgestortareasTheme(
-                darkTheme = darkTheme,
-                content = {
-                    // Navegar por la app
-                    AppNavigation()
-                }
-            )
+            AppgestortareasTheme(darkTheme = darkTheme) {
+                AppNavigation(settingsViewModel = settingsViewModel)
+            }
         }
     }
 }
 
-// ===== Preview para visualizar en Android Studio =====
 @Preview(showBackground = true)
 @Composable
 fun DefaultPreview() {
-    AppgestortareasTheme(darkTheme = false, content = {
+    AppgestortareasTheme {
         AppNavigation()
-    })
+    }
 }

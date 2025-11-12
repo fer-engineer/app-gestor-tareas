@@ -12,7 +12,7 @@ class TaskRepository {
     suspend fun getTasks(): List<Task> {
         return try {
             tasksCollection.get().await().map { document ->
-                document.toObject(Task::class.java)
+                document.toObject(Task::class.java).copy(id = document.id)
             }
         } catch (e: Exception) {
             emptyList()
@@ -21,7 +21,8 @@ class TaskRepository {
 
     suspend fun getTaskById(taskId: String): Task? {
         return try {
-            tasksCollection.document(taskId).get().await().toObject(Task::class.java)
+            val document = tasksCollection.document(taskId).get().await()
+            document?.toObject(Task::class.java)?.copy(id = document.id)
         } catch (e: Exception) {
             null
         }

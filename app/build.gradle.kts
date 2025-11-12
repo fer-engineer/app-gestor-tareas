@@ -13,7 +13,7 @@ android {
     defaultConfig {
         applicationId = "com.example.app_gestor_tareas"
         minSdk = 26
-        targetSdk = 34
+        targetSdk = 36
         versionCode = 1
         versionName = "1.0"
 
@@ -69,6 +69,8 @@ dependencies {
 
     // ✅ Firebase Storage con BoM (sin versión específica)
     implementation("com.google.firebase:firebase-storage-ktx")
+    implementation(libs.androidx.compose.foundation.layout)
+    implementation(libs.cronet.embedded)
     testImplementation(libs.junit)
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.espresso.core)
